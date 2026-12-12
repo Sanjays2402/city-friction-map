@@ -61,3 +61,35 @@ test("hidden reports are tombstones for everyone but author and moderators", (t)
   assert.equal(store.flaggedReports()[0].title, body.title);
   assert.throws(() => store.listComments(report.id), /hidden/);
 });
+
+test("deleting a report removes its notifications, merging repoints them", (t) => {
+  const store = fresh(t);
+  const { report } = store.create(body, AUTHOR);
+  store.addComment(report.id, OTHER, { body: "Saw it too" });
+  assert.equal(store.listNotifications(AUTHOR).items.length, 1);
+  store.moderate(report.id, "delete");
+  assert.equal(store.listNotifications(AUTHOR).items.length, 0);
+
+  const a = store.create(body, AUTHOR).report;
+  const b = store.create(
+    { ...body, title: "Another queue", lat: 37.79, lng: -122.4 },
+    OTHER,
+  ).report;
+  store.addComment(a.id, OTHER, { body: "Still there" });
+  store.mergeReports(a.id, b.id);
+  const notes = store.listNotifications(AUTHOR).items;
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].reportId, b.id);
+});
+
+test("merging into a hidden report is refused", (t) => {
+  const store = fresh(t);
+  const a = store.create(body, AUTHOR).report;
+  const b = store.create(
+    { ...body, title: "Another queue", lat: 37.79, lng: -122.4 },
+    OTHER,
+  ).report;
+  for (const v of ["flagger-visitor-001", "flagger-visitor-002", "flagger-visitor-003"])
+    store.flag(b.id, v, "spam");
+  assert.throws(() => store.mergeReports(a.id, b.id), /Restore the target/);
+});

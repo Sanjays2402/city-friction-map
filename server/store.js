@@ -546,12 +546,15 @@ export function createStore(path = ":memory:", seed = true) {
         const r = all().find((r) => r.id === id);
         if (!r) throw new InputError("Report not found.", 404);
         if (action === "delete") {
-          db.prepare("DELETE FROM reports WHERE id=?").run(id);
-          for (const table of ["votes", "comments", "flags", "kudos"])
-            db.prepare(`DELETE FROM ${table} WHERE report_id=?`).run(id);
+          // Reactions first: their cleanup looks comments up by report,
+          // so deleting comments first would orphan every reaction row.
           db.prepare(
             "DELETE FROM reactions WHERE comment_id IN (SELECT id FROM comments WHERE report_id=?)",
           ).run(id);
+          for (const table of ["votes", "comments", "flags", "kudos"])
+            db.prepare(`DELETE FROM ${table} WHERE report_id=?`).run(id);
+          db.prepare("DELETE FROM notifications WHERE report_id=?").run(id);
+          db.prepare("DELETE FROM reports WHERE id=?").run(id);
           return { id, deleted: true };
         }
         r.hidden = action === "hide";
@@ -667,6 +670,11 @@ export function createStore(path = ":memory:", seed = true) {
         if (!source || !target) throw new InputError("Report not found.", 404);
         if (target.status !== "active")
           throw new InputError("Merge into an active report.", 409);
+        if (target.hidden)
+          throw new InputError(
+            "Restore the target report before merging into it.",
+            409,
+          );
         db.prepare(
           "INSERT OR IGNORE INTO votes (report_id, visitor, action, created_at) SELECT ?, visitor, action, created_at FROM votes WHERE report_id=?",
         ).run(targetId, sourceId);
@@ -691,7 +699,16 @@ export function createStore(path = ":memory:", seed = true) {
           )
           .get(targetId).c;
         target.updatedAt = Math.max(target.updatedAt, source.updatedAt);
+        if (target.clearVotes >= 2) {
+          target.status = "resolved";
+          target.resolvedAt = target.resolvedAt || Date.now();
+        }
         save(target);
+        // Notifications about the duplicate should open the survivor.
+        db.prepare("UPDATE notifications SET report_id=? WHERE report_id=?").run(
+          targetId,
+          sourceId,
+        );
         db.prepare("DELETE FROM reports WHERE id=?").run(sourceId);
         for (const table of ["votes", "comments", "flags", "kudos"])
           db.prepare(`DELETE FROM ${table} WHERE report_id=?`).run(sourceId);
