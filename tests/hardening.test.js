@@ -185,3 +185,30 @@ test("replies notify the parent note author once", (t) => {
   store.addComment(report.id, OTHER, { body: "Update", parentId: note.id });
   assert.equal(store.listNotifications(OTHER).items.length, 1);
 });
+
+test("RSS feed stays valid XML with hostile report text and host", async (t) => {
+  const { default: express } = await import("express");
+  const { createApi } = await import("../server/api.js");
+  const store = fresh(t);
+  store.create(
+    {
+      ...body,
+      title: "Queue\u0001 & <chaos>",
+      description: "&".repeat(250),
+    },
+    AUTHOR,
+  );
+  const app = express();
+  app.use("/api", createApi(store));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const xml = await (await fetch(base + "/api/feed.xml")).text();
+  assert.equal(xml.includes("\u0001"), false);
+  assert.match(xml, /&amp; &lt;chaos&gt;/);
+  // The 200 character cut happens before escaping, so no entity is split.
+  assert.equal(/&am(?!p;)/.test(xml), false);
+  assert.match(xml, /<category>queue<\/category>/);
+});

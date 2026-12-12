@@ -204,17 +204,25 @@ export function createApi(store, options = {}) {
       .slice(0, 20);
     const esc = (s) =>
       String(s ?? "")
+        // XML 1.0 forbids most control characters; report text can carry
+        // them in from JSON, and one bad byte breaks every feed reader.
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
-    const host = req.get("host") || "";
+    // The Host header is client-controlled; only echo plausible hosts
+    // into feed links so a crafted request cannot poison the feed.
+    const rawHost = req.get("host") || "";
+    const host = /^[a-z0-9.-]+(?::\d{1,5})?$/i.test(rawHost)
+      ? rawHost
+      : "localhost";
     const itemXml = items
       .map(
         (r) =>
           `<item><title>${esc(r.title)}</title>` +
           `<link>https://${esc(host)}/r/${esc(r.id)}</link>` +
-          `<guid>https://${esc(host)}/r/${esc(r.id)}</guid>` +
-          `<description>${esc(r.location)} — ${esc(r.description || "").slice(0, 200)}</description>` +
+          `<guid isPermaLink="true">https://${esc(host)}/r/${esc(r.id)}</guid><category>${esc(r.category)}</category>` +
+          `<description>${esc(r.location)} — ${esc(String(r.description || "").slice(0, 200))}</description>` +
           `<pubDate>${new Date(r.createdAt).toUTCString()}</pubDate></item>`,
       )
       .join("");
