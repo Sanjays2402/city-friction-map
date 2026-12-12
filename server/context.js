@@ -25,9 +25,10 @@ const iso = (value) =>
     ? new Date(value).toISOString()
     : null;
 
-export function projectQuakes(payload, city) {
+export function projectQuakes(payload, city, now = Date.now()) {
   if (!Array.isArray(payload?.features)) throw Error("Invalid earthquake feed");
   let validRecords = 0;
+  const seenIds = new Set();
   const events = payload.features
     .flatMap((f) => {
       const [lng, lat, depth] = Array.isArray(f?.geometry?.coordinates)
@@ -44,6 +45,9 @@ export function projectQuakes(payload, city) {
         !Number.isFinite(new Date(p.time).getTime())
       )
         return [];
+      // Catalog revisions can repeat an event, and a timestamp far in
+      // the future is a bad record, not a forecast.
+      if (p.time > now + 3600000) return [];
       validRecords++;
       const km =
         distance(
@@ -51,9 +55,16 @@ export function projectQuakes(payload, city) {
           { lat, lng },
         ) / 1000;
       if (km > 200 || p.mag < 2.5) return [];
+      const id =
+        (typeof f.id === "string" && f.id) ||
+        (typeof f.id === "number" && Number.isFinite(f.id))
+          ? String(f.id)
+          : `${p.time}-${lat}-${lng}`;
+      if (seenIds.has(id)) return [];
+      seenIds.add(id);
       return [
         {
-          id: String(f.id),
+          id,
           lat,
           lng,
           depthKm: validNumber(depth) ? depth : null,
@@ -86,14 +97,18 @@ export function projectTides(payload, place) {
       if (
         !time ||
         !["H", "L"].includes(p.type) ||
-        p.v === null ||
+        (typeof p.v !== "string" && typeof p.v !== "number") ||
         p.v === "" ||
         !Number.isFinite(Number(p.v))
       )
         return [];
       return [{ time, heightM: Number(p.v), type: p.type }];
     })
-    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time))
+    .filter(
+      (p, i, rows) =>
+        i === 0 || p.time !== rows[i - 1].time || p.type !== rows[i - 1].type,
+    );
   if (payload.predictions.length && !predictions.length)
     throw Error("Invalid tide records");
   return {
@@ -110,15 +125,25 @@ export function projectDaylight(payload) {
     sunset = iso(payload?.sunset);
   if (!sunrise || !sunset || !/^\d{4}-\d{2}-\d{2}$/.test(payload?.date || ""))
     throw Error("Invalid daylight data");
+  if (Date.parse(sunrise) >= Date.parse(sunset))
+    throw Error("Invalid daylight data");
+  const dawn = iso(payload.civil_twilight_begin),
+    dusk = iso(payload.civil_twilight_end);
+  if (
+    (dawn && Date.parse(dawn) > Date.parse(sunrise)) ||
+    (dusk && Date.parse(dusk) < Date.parse(sunset))
+  )
+    throw Error("Invalid daylight data");
   return {
     date: payload.date,
     sunrise,
     sunset,
-    dawn: iso(payload.civil_twilight_begin),
-    dusk: iso(payload.civil_twilight_end),
-    dayLengthSeconds: validNumber(payload.day_length)
-      ? payload.day_length
-      : null,
+    dawn,
+    dusk,
+    dayLengthSeconds:
+      validNumber(payload.day_length) && payload.day_length >= 0
+        ? payload.day_length
+        : null,
   };
 }
 

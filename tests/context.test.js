@@ -283,3 +283,44 @@ test("failed source is retried after one minute, without waiting for its normal 
   assert.equal((await read(`${base}/daylight`)).available, true);
   assert.equal(calls, 2);
 });
+
+test("context projections reject impossible upstream records", () => {
+  assert.throws(
+    () =>
+      projectDaylight({
+        ...SUN,
+        sunrise: SUN.sunset,
+        sunset: SUN.sunrise,
+      }),
+    /Invalid daylight/,
+  );
+  assert.equal(
+    projectDaylight({ ...SUN, day_length: -5 }).dayLengthSeconds,
+    null,
+  );
+  const tides = projectTides(
+    {
+      predictions: [
+        { t: "2026-09-29 08:10", v: true, type: "H" },
+        { t: "2026-09-29 08:10", v: "1.71", type: "H" },
+        { t: "2026-09-29 08:10", v: "1.71", type: "H" },
+      ],
+    },
+    PLACES.sf,
+  );
+  assert.equal(tides.predictions.length, 1);
+  const quakes = projectQuakes(
+    {
+      features: [
+        quake("dup"),
+        quake("dup"),
+        quake(undefined),
+        quake("future", undefined, { time: NOW + 86400000 }),
+      ],
+    },
+    cityById("sf"),
+    NOW,
+  );
+  assert.equal(quakes.events.length, 2);
+  assert.ok(quakes.events.every((e) => e.id && e.id !== "undefined"));
+});
