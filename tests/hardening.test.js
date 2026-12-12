@@ -247,3 +247,27 @@ test("GeoJSON round-trips Seattle reports with city and step-free", async () => 
   assert.equal(validateImportFeature(bare, 0, "sea").city, "sea");
   assert.throws(() => validateImportFeature(bare, 0, "sf"), /San Francisco/);
 });
+
+test("CSV export neutralizes spreadsheet formulas and bad dates", async () => {
+  const { toCSV } = await import("../src/discovery.js");
+  const csv = toCSV([
+    {
+      id: "x",
+      title: '=HYPERLINK("https://evil.example","click")',
+      location: "@Market",
+      category: "queue",
+      severity: 2,
+      status: "active",
+      confirmations: 1,
+      city: "sea",
+      stepFree: true,
+      lat: 47.6,
+      lng: -122.33,
+      createdAt: "not-a-date",
+      updatedAt: 1700000060000,
+    },
+  ]);
+  assert.match(csv, /"'=HYPERLINK/);
+  assert.match(csv, /"'@Market"/);
+  assert.match(csv, /"sea","yes"/);
+});

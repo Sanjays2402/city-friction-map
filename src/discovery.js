@@ -145,7 +145,17 @@ export function detectUpdates(current, followed, seen) {
   return updates;
 }
 
-const csvCell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+const csvCell = (value) => {
+  let text = String(value ?? "");
+  // Spreadsheet formula injection: a report titled "=HYPERLINK(...)"
+  // must open as text, not as a formula, in Excel or Sheets.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+};
+const csvDate = (value) => {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : "";
+};
 
 export function toCSV(reports) {
   const header = [
@@ -158,6 +168,8 @@ export function toCSV(reports) {
     "confirmations",
     "clear_votes",
     "comments",
+    "city",
+    "step_free",
     "latitude",
     "longitude",
     "created_at",
@@ -176,10 +188,12 @@ export function toCSV(reports) {
         r.confirmations,
         r.clearVotes || 0,
         r.commentCount || 0,
+        r.city || "sf",
+        r.stepFree ? "yes" : "no",
         r.lat,
         r.lng,
-        new Date(r.createdAt).toISOString(),
-        new Date(r.updatedAt).toISOString(),
+        csvDate(r.createdAt),
+        csvDate(r.updatedAt),
       ]
         .map(csvCell)
         .join(","),

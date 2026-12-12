@@ -148,7 +148,7 @@ test("toCSV quotes fields and covers the report columns", () => {
   assert.ok(lines[1].includes("2023-11-14T22:13:20.000Z"));
   assert.equal(
     toCSV([]),
-    "id,title,location,category,severity,status,confirmations,clear_votes,comments,latitude,longitude,created_at,updated_at\r\n",
+    "id,title,location,category,severity,status,confirmations,clear_votes,comments,city,step_free,latitude,longitude,created_at,updated_at\r\n",
   );
 });
 test("followed sets and snapshots round-trip through storage", () => {
