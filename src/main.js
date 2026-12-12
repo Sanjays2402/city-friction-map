@@ -1976,7 +1976,7 @@ $("#import-form").onsubmit = async (e) => {
     for (let i = 0; i < features.length; i++) {
       let body;
       try {
-        body = validateImportFeature(features[i], i);
+        body = validateImportFeature(features[i], i, city.id);
       } catch (error) {
         skipped++;
         if (problems.length < 3) problems.push(error.message);

@@ -58,6 +58,9 @@ test("validateImportFeature cleans a valid feature", () => {
     lat: 37.77,
     lng: -122.42,
     severity: 2,
+    city: "sf",
+    stepFree: false,
+    photoUrl: "",
   });
 });
 

@@ -212,3 +212,38 @@ test("RSS feed stays valid XML with hostile report text and host", async (t) => 
   assert.equal(/&am(?!p;)/.test(xml), false);
   assert.match(xml, /<category>queue<\/category>/);
 });
+
+test("GeoJSON round-trips Seattle reports with city and step-free", async () => {
+  const { toGeoJSON, validateImportFeature } = await import(
+    "../src/geojson.js"
+  );
+  const doc = toGeoJSON([
+    {
+      id: "r-sea",
+      category: "access",
+      title: "Elevator out",
+      location: "Pike Place",
+      description: "",
+      lat: 47.609,
+      lng: -122.341,
+      severity: 3,
+      city: "sea",
+      stepFree: true,
+      photoUrl: "https://example.com/p.jpg",
+      status: "active",
+      confirmations: 1,
+      createdAt: 1,
+      updatedAt: 2,
+    },
+  ]);
+  assert.equal(doc.features[0].properties.city, "sea");
+  const body = validateImportFeature(doc.features[0], 0, "sf");
+  assert.equal(body.city, "sea");
+  assert.equal(body.stepFree, true);
+  assert.equal(body.photoUrl, "https://example.com/p.jpg");
+  // Without a city on the feature, the viewed city supplies the bounds.
+  const bare = structuredClone(doc.features[0]);
+  delete bare.properties.city;
+  assert.equal(validateImportFeature(bare, 0, "sea").city, "sea");
+  assert.throws(() => validateImportFeature(bare, 0, "sf"), /San Francisco/);
+});

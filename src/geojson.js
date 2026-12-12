@@ -3,8 +3,7 @@
 // Tested in tests/geojson.test.js.
 
 import { categories } from "../server/domain.js";
-
-const SF_BOUNDS = { lat: [37.7, 37.84], lng: [-122.53, -122.35] };
+import { cityById, DEFAULT_CITY, inCityBounds } from "../server/cities.js";
 
 export function toGeoJSON(rows) {
   return {
@@ -19,6 +18,9 @@ export function toGeoJSON(rows) {
         location: r.location,
         description: r.description || "",
         severity: r.severity,
+        city: r.city || DEFAULT_CITY,
+        stepFree: !!r.stepFree,
+        photoUrl: r.photoUrl || "",
         status: r.status,
         confirmations: r.confirmations,
         createdAt: r.createdAt,
@@ -35,7 +37,7 @@ function cleanString(value, min, max, name) {
   return text;
 }
 
-export function validateImportFeature(feature, index) {
+export function validateImportFeature(feature, index, fallbackCityId) {
   const where = `Feature ${index + 1}`;
   if (!feature || feature.type !== "Feature")
     throw new Error(`${where}: expected a GeoJSON Feature.`);
@@ -50,14 +52,13 @@ export function validateImportFeature(feature, index) {
   )
     throw new Error(`${where}: geometry must be a Point with [lng, lat].`);
   const [lng, lat] = coords;
-  if (
-    lat < SF_BOUNDS.lat[0] ||
-    lat > SF_BOUNDS.lat[1] ||
-    lng < SF_BOUNDS.lng[0] ||
-    lng > SF_BOUNDS.lng[1]
-  )
-    throw new Error(`${where}: coordinates fall outside San Francisco.`);
   const props = feature.properties || {};
+  // The feature's own city wins, then the city the importer is viewing,
+  // then the default. Bounds follow that city, not always San Francisco.
+  const city =
+    cityById(props.city) || cityById(fallbackCityId) || cityById(DEFAULT_CITY);
+  if (!inCityBounds(city.id, lat, lng))
+    throw new Error(`${where}: coordinates fall outside ${city.name}.`);
   if (!Object.hasOwn(categories, props.category))
     throw new Error(`${where}: unknown category "${props.category}".`);
   const severity = props.severity === undefined ? 2 : Number(props.severity);
@@ -76,6 +77,9 @@ export function validateImportFeature(feature, index) {
     lat,
     lng,
     severity,
+    city: city.id,
+    stepFree: props.stepFree === true,
+    photoUrl: typeof props.photoUrl === "string" ? props.photoUrl : "",
   };
 }
 
