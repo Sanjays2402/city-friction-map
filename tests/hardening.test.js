@@ -110,3 +110,35 @@ test("reposting a report you already confirmed merges instead of erroring", (t) 
   assert.equal(otherAgain.report.confirmations, 2);
   assert.equal(store.list().length, 1);
 });
+
+test("alert zones are capped and exact duplicates are refused", (t) => {
+  const store = fresh(t);
+  const zone = { label: "Home", lat: 37.77, lng: -122.42, radiusM: 500 };
+  store.createAlert(AUTHOR, zone);
+  assert.throws(() => store.createAlert(AUTHOR, zone), /already watch/);
+  assert.throws(
+    () => store.createAlert(AUTHOR, { ...zone, label: "home" }),
+    /already watch/,
+  );
+  // A different radius or a different visitor is a different zone.
+  store.createAlert(AUTHOR, { ...zone, radiusM: 1000 });
+  store.createAlert(OTHER, zone);
+  for (let i = 0; i < 18; i++)
+    store.createAlert(AUTHOR, {
+      label: `Zone ${i}`,
+      lat: 37.71 + i * 0.005,
+      lng: -122.42,
+      radiusM: 100,
+    });
+  assert.equal(store.listAlerts(AUTHOR).length, 20);
+  assert.throws(
+    () =>
+      store.createAlert(AUTHOR, {
+        label: "One more",
+        lat: 37.83,
+        lng: -122.42,
+        radiusM: 100,
+      }),
+    /at most 20/,
+  );
+});

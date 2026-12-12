@@ -952,6 +952,25 @@ export function createStore(path = ":memory:", seed = true) {
     },
     createAlert(visitor, body) {
       const zone = validateAlert(body);
+      const mine = this.listAlerts(visitor);
+      // Every new report scans every zone, so zones need a ceiling, and
+      // an identical zone only ever produces duplicate notifications.
+      if (mine.length >= 20)
+        throw new InputError(
+          "You can watch at most 20 alert zones. Delete one first.",
+          409,
+        );
+      const city = zone.city || DEFAULT_CITY;
+      if (
+        mine.some(
+          (z) =>
+            (z.city || DEFAULT_CITY) === city &&
+            z.radiusM === zone.radiusM &&
+            z.label.toLowerCase() === zone.label.toLowerCase() &&
+            distance(z, zone) <= 25,
+        )
+      )
+        throw new InputError("You already watch this exact zone.", 409);
       const row = {
         id: randomUUID(),
         visitor,
