@@ -1039,9 +1039,25 @@ export function createStore(path = ":memory:", seed = true) {
         )
         .all(visitor);
       const items = rows.map(toNotification);
-      return { items, unread: items.filter((n) => !n.read).length };
+      // Count in SQL: the page above is capped at 50, so counting the
+      // page understates the badge for anyone with more unread.
+      const unread = db
+        .prepare(
+          "SELECT COUNT(*) AS c FROM notifications WHERE visitor=? AND read_at IS NULL",
+        )
+        .get(visitor).c;
+      return { items, unread };
     },
     markNotificationsRead(visitor, ids) {
+      if (ids !== undefined && !Array.isArray(ids))
+        throw new InputError("ids must be an array.");
+      if (Array.isArray(ids)) {
+        if (ids.length > 200)
+          throw new InputError("Mark at most 200 notifications at a time.");
+        if (ids.some((id) => typeof id !== "string"))
+          throw new InputError("ids must be strings.");
+        ids = [...new Set(ids)];
+      }
       if (Array.isArray(ids) && ids.length) {
         const placeholders = ids.map(() => "?").join(",");
         db.prepare(

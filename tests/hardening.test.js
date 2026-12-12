@@ -142,3 +142,19 @@ test("alert zones are capped and exact duplicates are refused", (t) => {
     /at most 20/,
   );
 });
+
+test("unread count is not capped by the 50 item page", (t) => {
+  const store = fresh(t);
+  const { report } = store.create(body, AUTHOR);
+  for (let i = 0; i < 55; i++)
+    store.addComment(report.id, OTHER, { body: `Note ${i}` });
+  const inbox = store.listNotifications(AUTHOR);
+  assert.equal(inbox.items.length, 50);
+  assert.equal(inbox.unread, 55);
+  assert.throws(() => store.markNotificationsRead(AUTHOR, [{}]), /strings/);
+  assert.throws(
+    () => store.markNotificationsRead(AUTHOR, Array(201).fill("x")),
+    /at most 200/,
+  );
+  assert.equal(store.markNotificationsRead(AUTHOR).unread, 0);
+});
