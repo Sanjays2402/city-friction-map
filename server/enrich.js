@@ -150,17 +150,25 @@ export function projectSeattleEvents(city, rows, today) {
   };
 }
 
+const realNumber = (value) =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
 function projectWeather(payload) {
   const current = payload?.current;
-  if (!current || !Number.isFinite(Number(current.temperature_2m)))
+  const tempC = realNumber(current?.temperature_2m);
+  // Number(null) is 0, which used to invent a freezing, calm day out of
+  // a payload that simply had no reading.
+  if (!current || tempC === null || tempC < -90 || tempC > 60)
     throw new Error("bad weather payload");
+  const code = realNumber(current.weather_code);
+  const wind = realNumber(current.wind_speed_10m);
   return {
     available: true,
     updatedAt: Date.now(),
-    tempC: Number(current.temperature_2m),
-    code: Number(current.weather_code),
-    windKph: Number(current.wind_speed_10m) || 0,
-    time: current.time || null,
+    tempC,
+    code: code === null ? null : Math.trunc(code),
+    windKph: wind === null || wind < 0 ? 0 : wind,
+    time: typeof current.time === "string" ? current.time : null,
   };
 }
 
@@ -176,15 +184,16 @@ function aqiLabel(aqi) {
 
 function projectAirQuality(payload) {
   const current = payload?.current;
-  const aqi = Number(current?.us_aqi);
-  if (!Number.isFinite(aqi)) throw new Error("bad air quality payload");
+  const aqi = realNumber(current?.us_aqi);
+  if (aqi === null || aqi < 0) throw new Error("bad air quality payload");
+  const pm25 = realNumber(current.pm2_5);
   return {
     available: true,
     updatedAt: Date.now(),
     aqi: Math.round(aqi),
-    label: aqiLabel(aqi),
-    pm25: Number(current.pm2_5) || 0,
-    time: current.time || null,
+    label: aqiLabel(Math.round(aqi)),
+    pm25: pm25 === null || pm25 < 0 ? 0 : pm25,
+    time: typeof current.time === "string" ? current.time : null,
   };
 }
 

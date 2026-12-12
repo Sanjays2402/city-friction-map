@@ -434,3 +434,27 @@ test("caseCategory maps 311 types to friction categories", () => {
   assert.equal(caseCategory("Pothole"), "access");
   assert.equal(caseCategory(""), "access");
 });
+
+test("null weather and AQI readings are unavailable, not zero", async (t) => {
+  const base = await fixture(
+    t,
+    mockFetchImpl(
+      () => ({
+        current: {
+          temperature_2m: null,
+          weather_code: null,
+          wind_speed_10m: null,
+          us_aqi: null,
+          pm2_5: null,
+        },
+      }),
+      [],
+    ),
+  );
+  assert.deepEqual(await (await fetch(base + "/weather")).json(), {
+    available: false,
+  });
+  assert.deepEqual(await (await fetch(base + "/airquality")).json(), {
+    available: false,
+  });
+});
