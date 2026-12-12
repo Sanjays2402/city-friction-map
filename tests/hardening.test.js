@@ -158,3 +158,16 @@ test("unread count is not capped by the 50 item page", (t) => {
   );
   assert.equal(store.markNotificationsRead(AUTHOR).unread, 0);
 });
+
+test("authors cannot farm their own kudos, flags, reactions, or clear votes", (t) => {
+  const store = fresh(t);
+  const { report } = store.create(body, AUTHOR);
+  assert.throws(() => store.toggleKudos(report.id, AUTHOR), /thank your own/);
+  assert.throws(() => store.flag(report.id, AUTHOR, "spam"), /flag your own/);
+  assert.throws(() => store.vote(report.id, AUTHOR, "clear"), /Resolve your own/);
+  const note = store.addComment(report.id, AUTHOR, { body: "Update" });
+  assert.throws(() => store.toggleReaction(note.id, AUTHOR), /your own note/);
+  // Other neighbors still can do all of these.
+  assert.equal(store.toggleKudos(report.id, OTHER).kudoed, true);
+  assert.equal(store.toggleReaction(note.id, OTHER).helpful, true);
+});

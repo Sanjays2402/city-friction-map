@@ -476,6 +476,11 @@ export function createStore(path = ":memory:", seed = true) {
             "This report is hidden while under review.",
             409,
           );
+        if (action === "clear" && r.creator === visitor)
+          throw new InputError(
+            "Resolve your own report instead of voting it clear.",
+            409,
+          );
         const expired = isExpired(r);
         if (r.status !== "active")
           throw new InputError("This report has already cleared.", 409);
@@ -532,6 +537,8 @@ export function createStore(path = ":memory:", seed = true) {
       return transaction(() => {
         const r = all().find((r) => r.id === reportId);
         if (!r) throw new InputError("Report not found.", 404);
+        if (r.creator === visitor)
+          throw new InputError("You cannot flag your own report.", 409);
         const insert = db
           .prepare("INSERT OR IGNORE INTO flags VALUES (?,?,?,?)")
           .run(reportId, visitor, clean, Date.now());
@@ -798,6 +805,8 @@ export function createStore(path = ":memory:", seed = true) {
             "This report is hidden while under review.",
             409,
           );
+        if (r.creator === visitor)
+          throw new InputError("You cannot thank your own report.", 409);
         const existing = db
           .prepare("SELECT 1 FROM kudos WHERE report_id=? AND visitor=?")
           .get(reportId, visitor);
@@ -929,8 +938,18 @@ export function createStore(path = ":memory:", seed = true) {
     },
     toggleReaction(commentId, visitor) {
       return transaction(() => {
-        if (!db.prepare("SELECT 1 FROM comments WHERE id=?").get(commentId))
-          throw new InputError("Note not found.", 404);
+        const comment = db
+          .prepare("SELECT visitor, report_id FROM comments WHERE id=?")
+          .get(commentId);
+        if (!comment) throw new InputError("Note not found.", 404);
+        if (comment.visitor === visitor)
+          throw new InputError("You cannot mark your own note helpful.", 409);
+        const report = all().find((r) => r.id === comment.report_id);
+        if (report?.hidden)
+          throw new InputError(
+            "This report is hidden while under review.",
+            409,
+          );
         const had = db
           .prepare("SELECT 1 FROM reactions WHERE comment_id=? AND visitor=?")
           .get(commentId, visitor);

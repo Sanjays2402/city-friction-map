@@ -59,7 +59,7 @@ test("flagging hides a report after three distinct visitors", async (t) => {
   const first = await request(
     `/reports/${saved.id}/flag`,
     { reason: "spam" },
-    { "X-Visitor-Id": "flag-visitor-01" },
+    { "X-Visitor-Id": "flag-visitor-02" },
   );
   assert.equal(first.status, 200);
   assert.deepEqual(await first.json(), {
@@ -71,11 +71,11 @@ test("flagging hides a report after three distinct visitors", async (t) => {
   const repeat = await request(
     `/reports/${saved.id}/flag`,
     { reason: "spam" },
-    { "X-Visitor-Id": "flag-visitor-01" },
+    { "X-Visitor-Id": "flag-visitor-02" },
   );
   assert.equal(repeat.status, 409);
 
-  for (const visitor of ["flag-visitor-02", "flag-visitor-03"]) {
+  for (const visitor of ["flag-visitor-03", "flag-visitor-04"]) {
     const res = await request(
       `/reports/${saved.id}/flag`,
       { reason: "inaccurate" },
@@ -95,13 +95,13 @@ test("flagging hides a report after three distinct visitors", async (t) => {
   const vote = await request(
     `/reports/${saved.id}/vote`,
     { action: "confirm" },
-    { "X-Visitor-Id": "flag-visitor-04" },
+    { "X-Visitor-Id": "flag-visitor-05" },
   );
   assert.equal(vote.status, 409);
   const note = await request(
     `/reports/${saved.id}/comments`,
     { body: "hello" },
-    { "X-Visitor-Id": "flag-visitor-04" },
+    { "X-Visitor-Id": "flag-visitor-05" },
   );
   assert.equal(note.status, 409);
 });
