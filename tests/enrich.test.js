@@ -458,3 +458,50 @@ test("null weather and AQI readings are unavailable, not zero", async (t) => {
     available: false,
   });
 });
+
+test("enrichment cache dedupes misses, caches failures, serves stale", async (t) => {
+  let clock = 1_000_000;
+  let calls = 0;
+  let fail = false;
+  const fetchImpl = async () => {
+    calls++;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    if (fail) throw new Error("upstream down");
+    return {
+      ok: true,
+      json: async () => ({
+        current: { temperature_2m: 12, weather_code: 0, wind_speed_10m: 5 },
+      }),
+    };
+  };
+  const app = express();
+  app.use(
+    "/api/enrich",
+    createEnrichRouter({ fetchImpl, now: () => clock }),
+  );
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}/api/enrich`;
+
+  const [a, b] = await Promise.all([
+    fetch(base + "/weather").then((r) => r.json()),
+    fetch(base + "/weather").then((r) => r.json()),
+  ]);
+  assert.equal(a.tempC, 12);
+  assert.equal(b.tempC, 12);
+  assert.equal(calls, 1, "concurrent misses share one upstream call");
+
+  clock += 61_000;
+  fail = true;
+  const stale = await (await fetch(base + "/weather")).json();
+  assert.equal(stale.tempC, 12, "stale success beats an outage");
+
+  clock += 61_000;
+  const fresh = await (await fetch(base + "/airquality")).json();
+  assert.deepEqual(fresh, { available: false });
+  const before = calls;
+  await fetch(base + "/airquality");
+  assert.equal(calls, before, "failures are cached briefly");
+});

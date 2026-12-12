@@ -224,30 +224,48 @@ function projectAlerts(payload) {
 
 export function createEnrichRouter(options = {}) {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
+  const now = options.now || Date.now;
   const router = express.Router();
   router.use((_, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
   });
   const cache = new Map();
+  const pending = new Map();
 
   async function cached(key, work) {
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < TTL_MS) return hit.body;
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-      let body;
+    if (hit && now() - hit.at < (hit.ok ? TTL_MS : 15_000)) return hit.body;
+    // Concurrent misses share one upstream call instead of stampeding a
+    // free public API once per waiting visitor.
+    if (pending.has(key)) return pending.get(key);
+    const task = (async () => {
       try {
-        body = await work(controller.signal);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+        let body;
+        try {
+          body = await work(controller.signal);
+        } finally {
+          clearTimeout(timer);
+        }
+        cache.set(key, { at: now(), body, ok: true });
+        return body;
+      } catch {
+        // A stale success beats an outage: keep serving the last good
+        // body (its updatedAt shows its age) and retry next request.
+        // With nothing cached, remember the failure briefly so a dead
+        // upstream is not hit on every page load.
+        if (hit?.ok) return hit.body;
+        const body = { available: false };
+        cache.set(key, { at: now(), body, ok: false });
+        return body;
       } finally {
-        clearTimeout(timer);
+        pending.delete(key);
       }
-      cache.set(key, { at: Date.now(), body });
-      return body;
-    } catch {
-      return { available: false };
-    }
+    })();
+    pending.set(key, task);
+    return task;
   }
 
   async function getJson(url, signal, headers) {
