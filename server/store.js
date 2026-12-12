@@ -669,6 +669,8 @@ export function createStore(path = ":memory:", seed = true) {
         throw new InputError("Unknown moderation action.");
       if (!Array.isArray(ids) || !ids.length)
         throw new InputError("Choose at least one report.");
+      if (ids.length > 100)
+        throw new InputError("Moderate at most 100 reports at a time.");
       return transaction(() => {
         const results = [];
         for (const id of new Set(ids.filter((x) => typeof x === "string"))) {

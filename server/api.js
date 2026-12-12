@@ -16,8 +16,10 @@ export function createApi(store, options = {}) {
   const writeLimit = rateLimit({
     windowMs,
     limit,
+    // Key on IP and visitor together: a visitor id alone can be rotated
+    // per request to walk straight past the write limit.
     keyGenerator: (req, res) =>
-      req.get("x-visitor-id") || ipKeyGenerator(req, res),
+      `${ipKeyGenerator(req, res)}:${req.get("x-visitor-id") || ""}`,
     standardHeaders: false,
     legacyHeaders: false,
     handler: (_, res) =>
@@ -86,16 +88,21 @@ export function createApi(store, options = {}) {
     const id = req.get("x-visitor-id") || "";
     return /^[a-zA-Z0-9-]{12,80}$/.test(id) ? id : null;
   };
-  api.get("/reports", (req, res) =>
+  api.get("/reports", (req, res) => {
+    const q = req.query.q;
+    if (q !== undefined && (typeof q !== "string" || q.length > 100))
+      return res
+        .status(400)
+        .json({ error: "Search text must be at most 100 characters." });
     res.json(
       store.list({
         viewer: viewerOf(req),
         ...cityFilter(req),
         includeExpired: req.query.includeExpired === "1",
-        q: req.query.q,
+        q,
       }),
-    ),
-  );
+    );
+  });
   api.get("/reports/similar", (req, res) => {
     const lat = Number(req.query.lat),
       lng = Number(req.query.lng);
@@ -162,10 +169,17 @@ export function createApi(store, options = {}) {
   api.post("/comments/:id/react", (req, res) => {
     res.json(store.toggleReaction(req.params.id, req.get("x-visitor-id")));
   });
-  api.get("/alerts/matches", (req, res) => {
+  const requireVisitor = (req, res, next) => {
+    if (!viewerOf(req))
+      return res
+        .status(400)
+        .json({ error: "A valid visitor ID is required." });
+    next();
+  };
+  api.get("/alerts/matches", requireVisitor, (req, res) => {
     res.json(store.alertMatches(req.get("x-visitor-id")));
   });
-  api.get("/alerts", (req, res) => {
+  api.get("/alerts", requireVisitor, (req, res) => {
     res.json(store.listAlerts(req.get("x-visitor-id")));
   });
   api.post("/alerts", (req, res) => {
@@ -178,7 +192,7 @@ export function createApi(store, options = {}) {
     res.json(store.contributors(cityFilter(req))),
   );
   api.get("/trends", (req, res) => res.json(store.trends(cityFilter(req))));
-  api.get("/notifications", (req, res) => {
+  api.get("/notifications", requireVisitor, (req, res) => {
     res.json(store.listNotifications(req.get("x-visitor-id")));
   });
   api.post("/notifications/read", (req, res) => {

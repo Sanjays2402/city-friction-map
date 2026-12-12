@@ -329,3 +329,32 @@ test("authors can fix title and impact, and confirmers hear about it", (t) => {
     /impact level/,
   );
 });
+
+test("API guards search text, visitor-only reads, and bulk size", async (t) => {
+  const { default: express } = await import("express");
+  const { createApi } = await import("../server/api.js");
+  const store = fresh(t);
+  const app = express();
+  app.use("/api", createApi(store));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  assert.equal((await fetch(base + "/reports?q=" + "x".repeat(101))).status, 400);
+  assert.equal((await fetch(base + "/reports?q=a&q=b")).status, 400);
+  assert.equal((await fetch(base + "/alerts")).status, 400);
+  assert.equal((await fetch(base + "/notifications")).status, 400);
+  assert.equal(
+    (
+      await fetch(base + "/alerts", {
+        headers: { "X-Visitor-Id": AUTHOR },
+      })
+    ).status,
+    200,
+  );
+  assert.throws(
+    () => store.bulkModerate(Array(101).fill("x"), "hide"),
+    /at most 100/,
+  );
+});
