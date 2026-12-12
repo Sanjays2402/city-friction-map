@@ -106,6 +106,8 @@ export function anonymize(visitor) {
 export function findDuplicate(reports, incoming, now = Date.now()) {
   const candidates = reports.filter((r) => {
     if (r.status !== "active" || r.hidden) return false;
+    if ((r.city || DEFAULT_CITY) !== (incoming.city || DEFAULT_CITY))
+      return false;
     if (r.category !== incoming.category) return false;
     if (now - r.updatedAt >= 90 * 60000) return false;
     const d = distance(r, incoming);

@@ -93,3 +93,20 @@ test("merging into a hidden report is refused", (t) => {
     store.flag(b.id, v, "spam");
   assert.throws(() => store.mergeReports(a.id, b.id), /Restore the target/);
 });
+
+test("reposting a report you already confirmed merges instead of erroring", (t) => {
+  const store = fresh(t);
+  const first = store.create(body, AUTHOR);
+  const again = store.create(body, AUTHOR);
+  assert.equal(again.merged, true);
+  assert.equal(again.report.id, first.report.id);
+  assert.equal(again.report.confirmations, 1);
+
+  const byOther = store.create(body, OTHER);
+  assert.equal(byOther.merged, true);
+  assert.equal(byOther.report.confirmations, 2);
+  const otherAgain = store.create(body, OTHER);
+  assert.equal(otherAgain.merged, true);
+  assert.equal(otherAgain.report.confirmations, 2);
+  assert.equal(store.list().length, 1);
+});

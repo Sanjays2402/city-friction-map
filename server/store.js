@@ -390,7 +390,15 @@ export function createStore(path = ":memory:", seed = true) {
       const input = validateReport(body),
         duplicate = findDuplicate(all(), input);
       if (duplicate) {
-        this.vote(duplicate.id, visitor, "confirm");
+        try {
+          this.vote(duplicate.id, visitor, "confirm");
+        } catch (error) {
+          // Reposting something you already confirmed (including your
+          // own report) is still a merge, not an error: the existing
+          // confirmation stands and no second one is counted.
+          if (!(error instanceof InputError) || error.status !== 409)
+            throw error;
+        }
         return {
           report: this.list({ viewer: visitor }).find((r) => r.id === duplicate.id),
           merged: true,
