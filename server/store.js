@@ -895,9 +895,12 @@ export function createStore(path = ":memory:", seed = true) {
             "This report is hidden while under review.",
             409,
           );
+        let parent = null;
         if (parentId) {
-          const parent = db
-            .prepare("SELECT id, report_id, parent_id FROM comments WHERE id=?")
+          parent = db
+            .prepare(
+              "SELECT id, report_id, parent_id, visitor FROM comments WHERE id=?",
+            )
             .get(parentId);
           if (!parent || parent.report_id !== reportId)
             throw new InputError(
@@ -929,6 +932,20 @@ export function createStore(path = ":memory:", seed = true) {
           notify(r.creator, {
             type: "comment",
             title: "New note on your report",
+            body: `${text.slice(0, 120)}`,
+            reportId: r.id,
+            city: r.city || DEFAULT_CITY,
+          });
+        // A reply also reaches the note author, unless they already got
+        // the report-author notification above or wrote the reply.
+        if (
+          parent &&
+          parent.visitor !== visitor &&
+          parent.visitor !== r.creator
+        )
+          notify(parent.visitor, {
+            type: "comment",
+            title: "Someone replied to your note",
             body: `${text.slice(0, 120)}`,
             reportId: r.id,
             city: r.city || DEFAULT_CITY,

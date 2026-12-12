@@ -171,3 +171,17 @@ test("authors cannot farm their own kudos, flags, reactions, or clear votes", (t
   assert.equal(store.toggleKudos(report.id, OTHER).kudoed, true);
   assert.equal(store.toggleReaction(note.id, OTHER).helpful, true);
 });
+
+test("replies notify the parent note author once", (t) => {
+  const store = fresh(t);
+  const { report } = store.create(body, AUTHOR);
+  const note = store.addComment(report.id, OTHER, { body: "Saw it" });
+  const third = "third-visitor-00003";
+  store.addComment(report.id, third, { body: "Me too", parentId: note.id });
+  const otherNotes = store.listNotifications(OTHER).items;
+  assert.equal(otherNotes.length, 1);
+  assert.match(otherNotes[0].title, /replied to your note/);
+  // Replying to your own note does not notify yourself.
+  store.addComment(report.id, OTHER, { body: "Update", parentId: note.id });
+  assert.equal(store.listNotifications(OTHER).items.length, 1);
+});
