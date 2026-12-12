@@ -20,7 +20,10 @@ export function distance(a, b) {
   const h =
     Math.sin(dlat / 2) ** 2 +
     Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dlng / 2) ** 2;
-  return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  // Clamp: floating point can push h a hair past 1 near the antipodes,
+  // which would make the distance NaN and poison every comparison.
+  const clamped = Math.min(1, Math.max(0, h));
+  return 6371000 * 2 * Math.atan2(Math.sqrt(clamped), Math.sqrt(1 - clamped));
 }
 export function validateReport(body) {
   if (!body || !Object.hasOwn(categories, body.category))
@@ -54,7 +57,20 @@ export function validateReport(body) {
       throw new InputError("The photo must be a URL.");
     const trimmed = body.photoUrl.trim();
     if (trimmed) {
-      if (trimmed.length > 500 || !/^https?:\/\/[^\s]+$/i.test(trimmed))
+      let parsed = null;
+      try {
+        parsed = new URL(trimmed);
+      } catch {
+        parsed = null;
+      }
+      if (
+        trimmed.length > 500 ||
+        !parsed ||
+        !["http:", "https:"].includes(parsed.protocol) ||
+        parsed.username ||
+        parsed.password ||
+        /["'<>\\]/.test(trimmed)
+      )
         throw new InputError(
           "The photo must be an http(s) URL under 500 characters.",
         );
@@ -125,7 +141,9 @@ export function titleSimilarity(a, b) {
     new Set(
       String(s)
         .toLowerCase()
-        .split(/[^a-z0-9]+/)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .split(/[^\p{L}\p{N}]+/u)
         .filter((w) => w.length > 2),
     );
   const first = tokens(a),
@@ -227,10 +245,17 @@ export function validateAlert(body) {
     : { label, lat, lng, radiusM };
 }
 export function prediction(report, now = Date.now()) {
-  const duration =
-    categories[report.category].minutes * (0.65 + report.severity * 0.25);
+  // Legacy or imported rows can carry a category or severity this build
+  // does not know; estimate from a middle-of-the-road default instead
+  // of crashing the whole list.
+  const minutes = categories[report.category]?.minutes ?? 120;
+  const severity = [1, 2, 3].includes(report.severity)
+    ? report.severity
+    : 2;
+  const updatedAt = Number.isFinite(report.updatedAt) ? report.updatedAt : now;
+  const duration = minutes * (0.65 + severity * 0.25);
   const remaining = Math.round(
-    (report.updatedAt + duration * 60000 - now) / 60000,
+    (updatedAt + duration * 60000 - now) / 60000,
   );
   if (remaining <= 0)
     return {

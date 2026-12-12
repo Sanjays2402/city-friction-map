@@ -271,3 +271,38 @@ test("CSV export neutralizes spreadsheet formulas and bad dates", async () => {
   assert.match(csv, /"'@Market"/);
   assert.match(csv, /"sea","yes"/);
 });
+
+test("domain helpers survive antipodes, legacy rows, and Spanish titles", async () => {
+  const { distance, prediction, titleSimilarity, validateReport } =
+    await import("../server/domain.js");
+  const antipode = distance({ lat: 0, lng: 0 }, { lat: 0, lng: 180 });
+  assert.ok(Number.isFinite(antipode));
+  assert.ok(antipode > 19_000_000);
+  assert.equal(
+    prediction({ category: "gone", severity: 9, updatedAt: "x" }).label,
+    prediction({ category: "noise", severity: 2, updatedAt: Date.now() })
+      .label,
+  );
+  assert.ok(
+    titleSimilarity("Fila larguísima en la estación", "fila larguisima estacion") >
+      0.4,
+  );
+  assert.throws(
+    () =>
+      validateReport({
+        ...body,
+        photoUrl: "https://user:pass@example.com/p.jpg",
+      }),
+    /photo must be/,
+  );
+  assert.throws(
+    () =>
+      validateReport({ ...body, photoUrl: 'https://example.com/p".jpg' }),
+    /photo must be/,
+  );
+  assert.equal(
+    validateReport({ ...body, photoUrl: "https://example.com/p.jpg" })
+      .photoUrl,
+    "https://example.com/p.jpg",
+  );
+});
