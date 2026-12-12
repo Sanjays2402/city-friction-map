@@ -228,7 +228,11 @@ async function api(path, body, method) {
         },
   );
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Something went wrong.");
+  if (!response.ok) {
+    const error = new Error(data.error || "Something went wrong.");
+    error.status = response.status;
+    throw error;
+  }
   // Every successful write may earn XP; re-fetch the gamification profile and
   // celebrate a level-up. Fire-and-forget: the profile loader swallows errors.
   if (verb !== "GET") refreshProfile();
@@ -2625,7 +2629,11 @@ async function adminApi(path, body, method = "GET") {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Something went wrong.");
+  if (!response.ok) {
+    const error = new Error(data.error || "Something went wrong.");
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 function renderModerationList(items) {

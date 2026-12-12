@@ -98,22 +98,50 @@ export async function pendingCount() {
   return reports.length;
 }
 
-export async function syncPending(postFn) {
-  const pending = await pendingReports();
-  let synced = 0;
-  let failed = 0;
-  for (const record of pending) {
-    try {
-      await postFn(record.data);
-    } catch {
-      failed = 1;
-      break;
+let syncInFlight = null;
+
+export function syncPending(postFn) {
+  // Startup sync and the online event can fire together; sharing one
+  // run keeps the same report from being posted twice.
+  if (syncInFlight) return syncInFlight;
+  syncInFlight = (async () => {
+    const pending = await pendingReports();
+    let synced = 0;
+    let failed = 0;
+    let dropped = 0;
+    for (const record of pending) {
+      try {
+        await postFn(record.data);
+      } catch (error) {
+        // A permanent rejection (validation, gone) will fail forever
+        // and must not block every report queued behind it. Transient
+        // failures (offline, timeout, rate limit, server error) stop
+        // the sync and keep the queue for the next attempt.
+        const status = error?.status;
+        if (
+          Number.isInteger(status) &&
+          status >= 400 &&
+          status < 500 &&
+          status !== 408 &&
+          status !== 429
+        ) {
+          await removeReport(record.id);
+          dropped += 1;
+          continue;
+        }
+        failed = 1;
+        break;
+      }
+      await removeReport(record.id);
+      synced += 1;
     }
-    await removeReport(record.id);
-    synced += 1;
-  }
-  const remaining = await pendingCount();
-  return { synced, failed, remaining };
+    const remaining = await pendingCount();
+    return { synced, failed, dropped, remaining };
+  })();
+  syncInFlight.finally(() => {
+    syncInFlight = null;
+  });
+  return syncInFlight;
 }
 
 export function onOnline(handler) {

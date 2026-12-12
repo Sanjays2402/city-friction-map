@@ -50,7 +50,7 @@ test("syncPending posts oldest-first and clears the queue", async () => {
   });
 
   assert.deepEqual(posted, [{ n: 1 }, { n: 2 }, { n: 3 }]);
-  assert.deepEqual(result, { synced: 3, failed: 0, remaining: 0 });
+  assert.deepEqual(result, { synced: 3, failed: 0, dropped: 0, remaining: 0 });
   assert.equal(await pendingCount(), 0);
 
   await drain();
@@ -69,7 +69,7 @@ test("a failing postFn stops the sync and keeps the remaining items", async () =
   });
 
   assert.deepEqual(posted, [{ n: 1 }]);
-  assert.deepEqual(result, { synced: 1, failed: 1, remaining: 2 });
+  assert.deepEqual(result, { synced: 1, failed: 1, dropped: 0, remaining: 2 });
   assert.equal(await pendingCount(), 2);
 
   const pending = await pendingReports();
@@ -105,4 +105,36 @@ test("onOnline and isOnline are safe no-ops in node", () => {
   const unsubscribe = onOnline(() => {});
   assert.equal(typeof unsubscribe, "function");
   unsubscribe(); // must not throw
+});
+
+test("a permanently rejected report is dropped, not a queue blocker", async () => {
+  await drain();
+  await queueReport({ n: 1 });
+  await queueReport({ n: 2 });
+  await queueReport({ n: 3 });
+  const posted = [];
+  const result = await syncPending(async (data) => {
+    if (data.n === 2)
+      throw Object.assign(new Error("Invalid title"), { status: 400 });
+    posted.push(data.n);
+  });
+  assert.deepEqual(posted, [1, 3]);
+  assert.deepEqual(result, { synced: 2, failed: 0, dropped: 1, remaining: 0 });
+  await drain();
+});
+
+test("concurrent syncs share one run and post each report once", async () => {
+  await drain();
+  await queueReport({ n: 1 });
+  await queueReport({ n: 2 });
+  let posts = 0;
+  const postFn = async () => {
+    posts++;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  const [a, b] = await Promise.all([syncPending(postFn), syncPending(postFn)]);
+  assert.equal(posts, 2);
+  assert.equal(a.synced, 2);
+  assert.equal(b.synced, 2);
+  await drain();
 });
