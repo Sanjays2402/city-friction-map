@@ -602,7 +602,7 @@ function renderDetail() {
     if (r.resolvedNote)
       timelineItems.push(`<li><span>💡</span> ${escape(r.resolvedNote)}</li>`);
   }
-  const isAuthor = r.creator === visitor;
+  const isAuthor = !!r.isAuthor;
   const canEdit =
     isAuthor && r.status === "active" && Date.now() - r.createdAt < 86400000;
   const detailActions = r.hidden

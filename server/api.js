@@ -82,9 +82,14 @@ export function createApi(store, options = {}) {
       throw Object.assign(new Error("Unknown city."), { status: 400 });
     return city ? { city } : {};
   };
+  const viewerOf = (req) => {
+    const id = req.get("x-visitor-id") || "";
+    return /^[a-zA-Z0-9-]{12,80}$/.test(id) ? id : null;
+  };
   api.get("/reports", (req, res) =>
     res.json(
       store.list({
+        viewer: viewerOf(req),
         ...cityFilter(req),
         includeExpired: req.query.includeExpired === "1",
         q: req.query.q,
@@ -100,7 +105,7 @@ export function createApi(store, options = {}) {
     res.json(store.similar({ lat, lng, category: req.query.category, city }));
   });
   api.get("/reports/:id", (req, res) => {
-    res.json(store.get(req.params.id));
+    res.json(store.get(req.params.id, viewerOf(req)));
   });
   api.post("/reports", (req, res) => {
     const result = store.create(req.body, req.get("x-visitor-id"));

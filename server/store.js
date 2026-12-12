@@ -155,6 +155,13 @@ export function createStore(path = ":memory:", seed = true) {
     ...r,
     expired: isExpired(r, now),
   });
+  // The creator field is the author's visitor id, which doubles as the
+  // credential for editing and resolving. It must never leave the server:
+  // clients only learn whether they are the author.
+  const publicReport = (r, viewer = null, now = Date.now()) => {
+    const { creator, ...rest } = withExpiry(r, now);
+    return { ...rest, isAuthor: !!viewer && creator === viewer };
+  };
   const confirmersOf = (reportId) =>
     db
       .prepare(
@@ -330,7 +337,7 @@ export function createStore(path = ":memory:", seed = true) {
         )
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .map((r) => ({
-          ...withExpiry(r, now),
+          ...publicReport(r, filter.viewer || null, now),
           city: r.city || DEFAULT_CITY,
           hidden: !!r.hidden,
           flagCount: flags[r.id] || 0,
@@ -339,11 +346,11 @@ export function createStore(path = ":memory:", seed = true) {
           prediction: prediction(r),
         }));
     },
-    get(id) {
+    get(id, viewer = null) {
       const r = all().find((r) => r.id === id);
       if (!r) throw new InputError("Report not found.", 404);
       return {
-        ...withExpiry(r),
+        ...publicReport(r, viewer),
         city: r.city || DEFAULT_CITY,
         hidden: !!r.hidden,
         flagCount: flagCountFor(id),
@@ -358,7 +365,7 @@ export function createStore(path = ":memory:", seed = true) {
       if (duplicate) {
         this.vote(duplicate.id, visitor, "confirm");
         return {
-          report: this.list().find((r) => r.id === duplicate.id),
+          report: this.list({ viewer: visitor }).find((r) => r.id === duplicate.id),
           merged: true,
         };
       }
@@ -416,7 +423,7 @@ export function createStore(path = ":memory:", seed = true) {
       });
       return {
         report: {
-          ...withExpiry(report),
+          ...publicReport(report, visitor),
           commentCount: 0,
           prediction: prediction(report),
         },
@@ -454,7 +461,7 @@ export function createStore(path = ":memory:", seed = true) {
             save(r);
             const commentCount = commentCountFor(r.id);
             return {
-              ...withExpiry(r),
+              ...publicReport(r, visitor),
               commentCount,
               prediction: prediction(r),
             };
@@ -482,7 +489,7 @@ export function createStore(path = ":memory:", seed = true) {
         }
         save(r);
         const commentCount = commentCountFor(r.id);
-        return { ...withExpiry(r), commentCount, prediction: prediction(r) };
+        return { ...publicReport(r, visitor), commentCount, prediction: prediction(r) };
       });
     },
     flag(reportId, visitor, reason) {
@@ -569,7 +576,7 @@ export function createStore(path = ":memory:", seed = true) {
             reportId: r.id,
             city: r.city || DEFAULT_CITY,
           });
-        return { ...withExpiry(r), commentCount: commentCountFor(id) };
+        return { ...publicReport(r, visitor), commentCount: commentCountFor(id) };
       });
     },
     // The author can fix a typo or sharpen the details within a day of
@@ -597,7 +604,7 @@ export function createStore(path = ":memory:", seed = true) {
         r.editedAt = Date.now();
         r.updatedAt = r.editedAt;
         save(r);
-        return { ...withExpiry(r), commentCount: commentCountFor(id) };
+        return { ...publicReport(r, visitor), commentCount: commentCountFor(id) };
       });
     },
     // Hide or restore several flagged reports in one moderator action.
