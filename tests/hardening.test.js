@@ -41,3 +41,23 @@ test("report payloads never expose the creator visitor id", (t) => {
   assert.equal("creator" in voted, false);
   assert.equal(voted.isAuthor, false);
 });
+
+test("hidden reports are tombstones for everyone but author and moderators", (t) => {
+  const store = fresh(t);
+  const { report } = store.create(body, AUTHOR);
+  store.addComment(report.id, OTHER, { body: "Saw it too" });
+  for (const v of ["flagger-visitor-001", "flagger-visitor-002", "flagger-visitor-003"])
+    store.flag(report.id, v, "spam");
+
+  const [listed] = store.list({ viewer: OTHER });
+  assert.equal(listed.hidden, true);
+  assert.equal(listed.title, undefined);
+  assert.equal(listed.location, undefined);
+  assert.equal(listed.lat, undefined);
+  assert.equal(store.get(report.id, OTHER).title, undefined);
+  // The author can still see their own report, and the moderation
+  // queue still gets the full record.
+  assert.equal(store.get(report.id, AUTHOR).title, body.title);
+  assert.equal(store.flaggedReports()[0].title, body.title);
+  assert.throws(() => store.listComments(report.id), /hidden/);
+});

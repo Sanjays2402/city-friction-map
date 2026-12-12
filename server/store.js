@@ -158,9 +158,36 @@ export function createStore(path = ":memory:", seed = true) {
   // The creator field is the author's visitor id, which doubles as the
   // credential for editing and resolving. It must never leave the server:
   // clients only learn whether they are the author.
-  const publicReport = (r, viewer = null, now = Date.now()) => {
+  const publicReport = (r, viewer = null, now = Date.now(), full = false) => {
     const { creator, ...rest } = withExpiry(r, now);
-    return { ...rest, isAuthor: !!viewer && creator === viewer };
+    const isAuthor = !!viewer && creator === viewer;
+    if (r.hidden && !isAuthor && !full) {
+      // A hidden report is under review: everyone but its author and the
+      // moderation queue gets a tombstone, so flagging actually removes
+      // the content from public view. The id and timestamps stay so
+      // followers can still learn that it was hidden.
+      return {
+        id: r.id,
+        city: r.city || DEFAULT_CITY,
+        category: r.category,
+        status: r.status,
+        hidden: true,
+        expired: rest.expired,
+        demo: !!r.demo,
+        severity: r.severity,
+        confirmations: 0,
+        clearVotes: 0,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        isAuthor: false,
+        prediction: {
+          label: "Needs a fresh update",
+          confidence: "Stale",
+          minutes: null,
+        },
+      };
+    }
+    return { ...rest, isAuthor };
   };
   const confirmersOf = (reportId) =>
     db
@@ -346,11 +373,11 @@ export function createStore(path = ":memory:", seed = true) {
           prediction: prediction(r),
         }));
     },
-    get(id, viewer = null) {
+    get(id, viewer = null, { full = false } = {}) {
       const r = all().find((r) => r.id === id);
       if (!r) throw new InputError("Report not found.", 404);
       return {
-        ...publicReport(r, viewer),
+        ...publicReport(r, viewer, Date.now(), full),
         city: r.city || DEFAULT_CITY,
         hidden: !!r.hidden,
         flagCount: flagCountFor(id),
@@ -669,7 +696,7 @@ export function createStore(path = ":memory:", seed = true) {
         for (const table of ["votes", "comments", "flags", "kudos"])
           db.prepare(`DELETE FROM ${table} WHERE report_id=?`).run(sourceId);
         return {
-          ...withExpiry(this.get(targetId)),
+          ...this.get(targetId, null, { full: true }),
           merged: sourceId,
         };
       });
@@ -696,7 +723,7 @@ export function createStore(path = ":memory:", seed = true) {
           const r = all().find((r) => r.id === id);
           if (!r) return null;
           return {
-            ...this.get(id),
+            ...this.get(id, null, { full: true }),
             flagReasons: info.reasons,
             lastFlagAt: info.lastFlagAt,
           };
@@ -801,8 +828,10 @@ export function createStore(path = ":memory:", seed = true) {
       return total;
     },
     listComments(reportId) {
-      if (!all().some((r) => r.id === reportId))
-        throw new InputError("Report not found.", 404);
+      const report = all().find((r) => r.id === reportId);
+      if (!report) throw new InputError("Report not found.", 404);
+      if (report.hidden)
+        throw new InputError("This report is hidden while under review.", 409);
       const counts = reactionCounts();
       const rows = db
         .prepare(
