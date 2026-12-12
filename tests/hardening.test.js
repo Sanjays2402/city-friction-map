@@ -306,3 +306,26 @@ test("domain helpers survive antipodes, legacy rows, and Spanish titles", async 
     "https://example.com/p.jpg",
   );
 });
+
+test("authors can fix title and impact, and confirmers hear about it", (t) => {
+  const store = fresh(t);
+  const { report } = store.create(body, AUTHOR);
+  store.vote(report.id, OTHER, "confirm");
+  const edited = store.editReport(report.id, AUTHOR, {
+    title: "Coffee queue is huge",
+    severity: 3,
+  });
+  assert.equal(edited.title, "Coffee queue is huge");
+  assert.equal(edited.severity, 3);
+  const notes = store.listNotifications(OTHER).items;
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].type, "update");
+  assert.throws(
+    () => store.editReport(report.id, AUTHOR, { title: "ab" }),
+    /title must be/,
+  );
+  assert.throws(
+    () => store.editReport(report.id, AUTHOR, { severity: 7 }),
+    /impact level/,
+  );
+});

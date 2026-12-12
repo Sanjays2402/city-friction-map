@@ -187,6 +187,17 @@ export function validateEdit(body) {
   if (!body || typeof body !== "object")
     throw new InputError("Nothing to update.");
   const patch = {};
+  if (body.title !== undefined) {
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    if (title.length < 3 || title.length > 100)
+      throw new InputError("The title must be 3-100 characters.");
+    patch.title = title;
+  }
+  if (body.severity !== undefined) {
+    if (![1, 2, 3].includes(body.severity))
+      throw new InputError("Choose a valid impact level.");
+    patch.severity = body.severity;
+  }
   if (body.description !== undefined) {
     const description =
       typeof body.description === "string" ? body.description.trim() : "";

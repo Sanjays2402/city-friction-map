@@ -649,6 +649,17 @@ export function createStore(path = ":memory:", seed = true) {
         r.editedAt = Date.now();
         r.updatedAt = r.editedAt;
         save(r);
+        // People who confirmed the old wording should see the new one.
+        for (const confirmer of confirmersOf(id)) {
+          if (confirmer === visitor) continue;
+          notify(confirmer, {
+            type: "update",
+            title: "A report you confirmed was updated",
+            body: `${r.title} · ${r.location}`,
+            reportId: r.id,
+            city: r.city || DEFAULT_CITY,
+          });
+        }
         return { ...publicReport(r, visitor), commentCount: commentCountFor(id) };
       });
     },

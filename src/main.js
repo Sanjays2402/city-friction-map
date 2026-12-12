@@ -2247,6 +2247,8 @@ $("#detail").addEventListener("submit", async (e) => {
     if (errorEl) errorEl.textContent = "";
     try {
       const patch = {
+        title: e.target.elements.title.value.trim(),
+        severity: Number(e.target.elements.severity.value),
         category: e.target.elements.category.value,
         location: e.target.elements.location.value.trim(),
         description: e.target.elements.description.value.trim(),
@@ -2597,7 +2599,7 @@ function toggleEditForm() {
     wrap.innerHTML = "";
     return;
   }
-  wrap.innerHTML = `<form id="edit-form"><h4>${t("dialogs.edit.title")}</h4><label>${t("dialogs.report.typeLabel")}<select name="category">${Object.entries(
+  wrap.innerHTML = `<form id="edit-form"><h4>${t("dialogs.edit.title")}</h4><label>${t("dialogs.report.headlineLabel")}<input name="title" required minlength="3" maxlength="100" value="${escape(r.title)}"></label><label>${t("dialogs.report.impactLabel")}<select name="severity">${[1, 2, 3].map((n) => `<option value="${n}"${n === r.severity ? " selected" : ""}>${t(`dialogs.report.impact${["", "Minor", "Moderate", "Major"][n]}`)}</option>`).join("")}</select></label><label>${t("dialogs.report.typeLabel")}<select name="category">${Object.entries(
     categories,
   )
     .map(

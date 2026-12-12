@@ -12,6 +12,7 @@ export function typeIcon(type) {
   if (type === "resolved") return "✓";
   if (type === "comment") return "💬";
   if (type === "kudos") return "🙏";
+  if (type === "update") return "✎";
   return "●";
 }
 
